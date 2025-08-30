@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <title>Sistem Absensi & Rotasi Pemain</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      :root {
+        --bg: #f4f6f9;
+        --card: #fff;
+        --accent: #2563eb;
+        --muted: #666;
+      }
+      body {
+        font-family: Inter, system-ui, Arial;
+        background: var(--bg);
+        margin: 0;
+        padding: 20px;
+        color: #111;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 20px;
+      }
+      .wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: 1fr 420px;
+        gap: 24px;
+      }
+      .card {
+        background: var(--card);
+        border-radius: 10px;
+        padding: 16px;
+        box-shadow: 0 6px 18px rgba(16, 24, 40, 0.06);
+      }
+      /* Left column */
+      .left .top-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      input[type="text"] {
+        flex: 1;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid #ddd;
+      }
+      button.btn {
+        background: var(--accent);
+        color: #fff;
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 0;
+        cursor: pointer;
+      }
+      button.btn.alt {
+        background: #10b981;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+      }
+      th,
+      td {
+        padding: 8px 10px;
+        border-bottom: 1px solid #eee;
+        font-size: 14px;
+      }
+      th {
+        background: #f0f7ff;
+        color: var(--muted);
+        text-align: left;
+      }
+      select.status {
+        padding: 6px;
+        border-radius: 6px;
+        border: 1px solid #ddd;
+      }
+      .tiny {
+        font-size: 12px;
+        color: #666;
+      }
+      .muted {
+        color: #666;
+        font-size: 13px;
+      }
+      /* Right column */
+      .game-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .slots {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .slot {
+        background: #f8fafc;
+        padding: 10px;
+        border-radius: 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .slot strong {
+        font-size: 14px;
+      }
+      .controls {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 12px;
+      }
+      .small {
+        font-size: 13px;
+        color: #444;
+      }
+      .note {
+        font-size: 13px;
+        color: #666;
+        margin-top: 8px;
+      }
+      @media (max-width: 980px) {
+        .wrap {
+          grid-template-columns: 1fr;
+        }
+      }
+      .history-card {
+        margin-top: 16px;
+        background-color: #eaebea;
+        padding: 2px;
+        border-radius: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div style="max-width: 1100px; margin: 0 auto 18px">
+      <h1>Sistem Absensi & Rotasi Pemain</h1>
+      <div class="muted">
+        Tambah pemain di kiri → generate lineup di kanan (maks 10 per game).
+        Status: kosong = ready, ! = skip sementara, x = keluar.
+      </div>
+    </div>
+
+    <div class="wrap">
+      <!-- LEFT: Input + daftar pemain -->
+      <div class="card left">
+        <div class="top-row">
+          <input
+            id="inputName"
+            type="text"
+            placeholder="Masukkan nama pemain (Enter untuk tambah)"
+          />
+          <button class="btn" id="btnAdd">Tambah</button>
+          <button class="btn alt" id="btnResetAll" title="Reset semua data">
+            Reset
+          </button>
+        </div>
+
+        <table id="playersTable" aria-label="Daftar Pemain">
+          <thead>
+            <tr>
+              <th style="width: 36px">No</th>
+              <th>Nama</th>
+              <th style="width: 100px">Status</th>
+              <th style="width: 86px">Main</th>
+              <th style="width: 86px">Aksi</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+
+        <div class="note">
+          Status: kosong = aktif, <b>!</b> = tidak ikut game sekarang (skip
+          sementara), <b>x</b> = tidak mau main lagi (keluar dari rotasi).
+        </div>
+      </div>
+
+      <!-- RIGHT: Game saat ini -->
+      <div class="card right">
+        <div class="game-header">
+          <div>
+            <div class="small">Game Saat Ini</div>
+            <h2 id="lblGame">Game 1</h2>
+          </div>
+          <div>
+            <button class="btn" id="btnGenerate">
+              Generate Pemain (max 10)
+            </button>
+          </div>
+        </div>
+
+        <div class="controls">
+          <div class="small">Pointer: <span id="lblPointer">0</span></div>
+          <div class="small">
+            Total pemain (non-x): <span id="lblNonX">0</span>
+          </div>
+        </div>
+
+        <div style="margin-top: 12px" id="lastGeneratedWrap">
+          <div class="small" style="margin-bottom: 8px">
+            Hasil Lineup (P1..P10)
+          </div>
+          <div class="slots" id="slots"></div>
+        </div>
+
+        <div style="margin-top: 12px" class="note">
+          Setelah Generate: <b>main count</b> tiap pemain yang terpilih otomatis
+          bertambah 1. Pointer rotasi akan maju untuk game berikutnya. <br />
+        </div>
+        <hr />
+        <h3>History Games</h3>
+        <div id="history"></div>
+      </div>
+    </div>
+
+    <script>
+      /* ========== Data model & storage keys ========== */
+      const LS_PLAYERS = "ls_players_v1";
+      const LS_POINTER = "ls_pointer_v1"; // pointer index in non-x list (0-based)
+      const LS_GAME = "ls_game_v1";
+
+      const defaultPlayers = [];
+      let gamesHistory = JSON.parse(localStorage.getItem("gamesHistory")) || [];
+      let pointers = 0; // posisi awal
+
+function generateGame() {
+  // Pastikan ada data pemain
+  if (!players || players.length === 0) {
+    alert("Belum ada data pemain!");
+    return;
+  }
+
+  // Konstruksi indeks dasar (non-x)
+  const baseIndices = [];
+  for (let i = 0; i < players.length; i++) {
+    if (players[i].status !== "x") baseIndices.push(i);
+  }
+  const m = baseIndices.length;
+  if (m === 0) {
+    alert("Tidak ada pemain eligible (semua x atau belum ada pemain).");
+    return;
+  }
+
+  // Ambil yang available (status "")
+  const availableIndices = baseIndices.filter((ii) => players[ii].status === "");
+  const availableCount = availableIndices.length;
+  if (availableCount === 0) {
+    alert("Tidak ada pemain tersedia untuk game ini (semua skip (!) atau x).");
+    return;
+  }
+  if (availableCount < 10) {
+    alert("Jumlah pemain aktif kurang dari 10. Tambahkan pemain atau ubah status menjadi ready.");
+    return;
+  }
+
+  // Rotasi urutan tie-break berdasarkan pointer saat ini
+  pointer = pointer % m;
+
+  // Urutkan pemain available berdasar main (sedikit dulu) lalu tie-break oleh urutan pendaftaran
+  availableIndices.sort((i, j) => {
+    const aMain = players[i].main || 0;
+    const bMain = players[j].main || 0;
+    if (aMain !== bMain) return aMain - bMain;
+    // Tie-break: siapa yang didaftarkan lebih dulu (indeks lebih kecil)
+    return i - j;
+  });
+
+  // Ambil maksimal 10 tanpa duplikasi
+  const selected = availableIndices.slice(0, 10);
+
+  // Naikkan main masing-masing pemain terpilih satu kali
+  selected.forEach((idx) => {
+    players[idx].main = (players[idx].main || 0) + 1;
+  });
+
+  // Simpan dan render
+  savePlayers(players);
+  renderPlayers();
+  const names = selected.map((i) => players[i].name);
+  renderSlots(names);
+
+  // Simpan history sesuai yang ditampilkan
+  gamesHistory.push({ game: gamesHistory.length + 1, players: names });
+  localStorage.setItem("gamesHistory", JSON.stringify(gamesHistory));
+  renderHistory();
+
+  // Majukan pointer untuk rotasi tie-break berikutnya
+  pointer = (pointer + 1) % m;
+  setPointer(pointer);
+  lblPointer.textContent = pointer;
+
+  // Update nomor game
+  gameNumber = getGameNumber();
+  const currentGameNum = gameNumber;
+  gameNumber = currentGameNum + 1;
+  setGameNumber(gameNumber);
+  lblGame.textContent = "Game " + currentGameNum + " (di-generate)";
+}
+
+      function renderHistory() {
+        let historyDiv = document.getElementById("history");
+        historyDiv.innerHTML = "";
+
+        gamesHistory.forEach((g) => {
+          let div = document.createElement("div");
+          div.className = "history-card";
+          div.innerHTML = `
+            <h4>Game ${g.game}</h4>
+            <p>${g.players.join(", ")}</p>
+        `;
+          historyDiv.appendChild(div);
+        });
+      }
+
+      function renderStats() {
+        const statsDiv = document.getElementById("stats");
+        if (!statsDiv) return;
+        // Urutan mengikuti urutan pendaftaran (urutan di array players)
+        const ordered = players;
+        let html = '<table aria-label="Statistik Pemain"><thead><tr><th style="width: 36px">No</th><th>Nama</th><th style="width: 86px">Main</th></tr></thead><tbody>';
+        ordered.forEach((p, idx) => {
+          html += `<tr><td>${idx + 1}</td><td>${escapeHtml(p.name)}</td><td style="text-align:center"><strong>${p.main || 0}</strong></td></tr>`;
+        });
+        html += "</tbody></table>";
+        statsDiv.innerHTML = html;
+      }
+
+      function loadPlayers() {
+        try {
+          const raw = localStorage.getItem(LS_PLAYERS);
+          if (!raw) {
+            // seed default
+            const arr = defaultPlayers.map((n) => ({
+              name: n,
+              status: "",
+              main: 0,
+            }));
+            savePlayers(arr);
+            return arr;
+          }
+          return JSON.parse(raw);
+        } catch (e) {
+          console.error(e);
+          return [];
+        }
+      }
+      function savePlayers(arr) {
+        localStorage.setItem(LS_PLAYERS, JSON.stringify(arr));
+      }
+      function getPointer() {
+        const p = parseInt(localStorage.getItem(LS_POINTER));
+        return Number.isInteger(p) ? p : 0;
+      }
+      function setPointer(p) {
+        localStorage.setItem(LS_POINTER, String(p));
+      }
+      function getGameNumber() {
+        return parseInt(localStorage.getItem(LS_GAME)) || 1;
+      }
+      function setGameNumber(n) {
+        localStorage.setItem(LS_GAME, String(n));
+      }
+
+      /* ---------- Render / UI ---------- */
+      const playersTableBody = document.querySelector("#playersTable tbody");
+      const inputName = document.getElementById("inputName");
+      const btnAdd = document.getElementById("btnAdd");
+      const btnResetAll = document.getElementById("btnResetAll");
+      const btnGenerate = document.getElementById("btnGenerate");
+      const lblGame = document.getElementById("lblGame");
+      const lblPointer = document.getElementById("lblPointer");
+      const lblNonX = document.getElementById("lblNonX");
+      const slotsWrap = document.getElementById("slots");
+
+      let players = loadPlayers();
+      let pointer = getPointer();
+      let gameNumber = getGameNumber();
+
+      function renderPlayers() {
+        playersTableBody.innerHTML = "";
+        players.forEach((p, i) => {
+          const tr = document.createElement("tr");
+
+          const sel = `<select class="status" data-index="${i}" onchange="changeStatus(event, ${i})">
+        <option value="" ${p.status === "" ? "selected" : ""}>ready</option>
+        <option value="!" ${p.status === "!" ? "selected" : ""}>!</option>
+        <option value="x" ${p.status === "x" ? "selected" : ""}>x</option>
+      </select>`;
+
+          tr.innerHTML = `
+      <td>${i + 1}</td>
+      <td>${escapeHtml(p.name)}</td>
+      <td>${sel}</td>
+      <td style="text-align:center"><strong>${p.main || 0}</strong></td>
+      <td style="text-align:center">
+        <button onclick="delPlayer(${i})" style="background:#ef4444;color:white;border:0;padding:6px 8px;border-radius:6px;cursor:pointer">Hapus</button>
+      </td>
+    `;
+          playersTableBody.appendChild(tr);
+        });
+
+        // update some status displays
+        const nonX = players.filter((pp) => pp.status !== "x").length;
+        lblNonX.textContent = nonX;
+        lblPointer.textContent = pointer;
+        lblGame.textContent = "Game " + gameNumber;
+        renderStats();
+      }
+
+      /* ---------- Utilities ---------- */
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      /* ---------- Actions: add, delete, change status ---------- */
+      btnAdd.addEventListener("click", () => {
+        addPlayerFromInput();
+      });
+      inputName.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          addPlayerFromInput();
+        }
+      });
+      btnResetAll.addEventListener("click", () => {
+        if (confirm("Reset semua data (kembalikan pemain default)?")) {
+          localStorage.removeItem(LS_PLAYERS);
+          localStorage.removeItem(LS_POINTER);
+          localStorage.removeItem(LS_GAME);
+          // localStorage.removeItem('ls_players_v1');
+          players = loadPlayers();
+          pointer = getPointer();
+          gameNumber = getGameNumber();
+          renderPlayers();
+          renderSlots([]);
+          localStorage.removeItem("gamesHistory");
+          location.reload(); // reload to reset everything
+        }
+      });
+
+      function addPlayerFromInput() {
+        const name = inputName.value.trim();
+        if (!name) return alert("Nama pemain tidak boleh kosong.");
+        players.push({ name, status: "", main: 0 });
+        savePlayers(players);
+        inputName.value = "";
+        renderPlayers();
+      }
+
+      /* delete */
+      function delPlayer(i) {
+        if (!confirm('Hapus pemain "' + players[i].name + '"?')) return;
+        players.splice(i, 1);
+        savePlayers(players);
+        renderPlayers();
+      }
+
+      /* status change (from select) */
+      function changeStatus(ev, idx) {
+        const val = ev.target.value;
+        players[idx].status = val;
+        savePlayers(players);
+        renderPlayers();
+      }
+
+      function renderCurrentGame(gamePlayers) {
+        console.log("Current Game Players:", gamePlayers);
+        // prepare baseIndices and available count
+        const baseIndices = [];
+        for (let i = 0; i < players.length; i++) {
+          if (players[i].status !== "x") baseIndices.push(i);
+        }
+        const m = baseIndices.length;
+        if (m === 0) {
+          alert("Tidak ada pemain eligible (semua x atau belum ada pemain).");
+          return;
+        }
+
+        const availableIndices = baseIndices.filter(
+          (ii) => players[ii].status === ""
+        );
+        const availableCount = availableIndices.length;
+        if (availableCount === 0) {
+          alert(
+            "Tidak ada pemain tersedia untuk game ini (semua skip (!) atau x)."
+          );
+          return;
+        }
+
+        // make pointer valid
+        pointer = pointer % m;
+        let scanPos = pointer; // position in baseIndices array
+        let startPosForPointer = pointer; // will be updated when we select someone
+        const selected = []; // store player indices (may contain duplicates if availableCount < 10)
+        const used = new Set();
+
+        let safety = 0;
+        while (selected.length < 10 && safety < m * 50) {
+          safety++;
+          const playerIndex = baseIndices[scanPos];
+          const st = players[playerIndex].status;
+
+          if (st === "!") {
+            // skip for this game; do NOT advance startPosForPointer (so player remains "first" in next game)
+            // but we still advance scanPos to continue finding other players
+          } else {
+            // status == '' (available)  -> candidate
+            // if availableCount < 10 => allow repeats
+            const allowRepeat = availableCount < 10;
+
+            if (allowRepeat || !used.has(playerIndex)) {
+              selected.push(playerIndex);
+              players[playerIndex].main = (players[playerIndex].main || 0) + 1;
+              used.add(playerIndex);
+              // pointer should move to the player after this selected one
+              startPosForPointer = (scanPos + 1) % m;
+            }
+          }
+
+          // next scan position (round-robin)
+          scanPos = (scanPos + 1) % m;
+        }
+
+        if (selected.length === 0) {
+          alert(
+            "Tidak ada pemain berhasil dipilih (mungkin semua skip atau loop terhenti)."
+          );
+          return;
+        }
+
+        // save pointer and game number
+        pointer = startPosForPointer % m;
+        setPointer(pointer);
+
+        // display & save
+
+        savePlayers(players);
+        renderPlayers();
+        renderSlots(selected.map((i) => players[i].name));
+        //   console.log();
+
+        // Tambahkan ke history
+        // gamesHistory.push({
+        //   game: gamesHistory.length + 1,
+        //   players: selected.map((i) => players[i].name),
+        // });
+
+        // Simpan ke localStorage
+        localStorage.setItem("gamesHistory", JSON.stringify(gamesHistory));
+
+        gameNumber = getGameNumber();
+        gameNumber++;
+        setGameNumber(gameNumber);
+        lblGame.textContent = "Game " + (gameNumber - 1) + " (di-generate)";
+        lblPointer.textContent = pointer;
+      }
+
+      /* render slots (take array of names) */
+      function renderSlots(names) {
+        slotsWrap.innerHTML = "";
+        for (let s = 0; s < 10; s++) {
+          const div = document.createElement("div");
+          div.className = "slot";
+          const name = names[s] || "—";
+          div.innerHTML = `<strong>P${
+            s + 1
+          }</strong><div class="muted">${escapeHtml(name)}</div>`;
+          slotsWrap.appendChild(div);
+        }
+      }
+
+      /* Init */
+      function init() {
+        players = loadPlayers();
+        pointer = getPointer();
+        gameNumber = getGameNumber();
+        renderPlayers();
+        renderSlots([]);
+        renderHistory();
+        renderStats();
+      }
+      init();
+
+      /* Expose generate to button */
+      btnGenerate.addEventListener("click", generateGame);
+
+      /* Make changeStatus available from inline select (since we used onchange inline) */
+      // window.changeStatus = function(ev, idx){ changeStatus(ev, idx); };
+      // window.delPlayer = function(i){ delPlayer(i); };
+    </script>
+  </body>
+</html>
